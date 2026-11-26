@@ -338,6 +338,12 @@
     </div>
   </div>
 </div>
+<div class="tab-overlay" id="consentDeclinedOverlay">
+  <div class="box">
+    <h2>Thank You</h2>
+    <p>You have chosen not to take part in this study. No responses have been recorded. You may now close this window.</p>
+  </div>
+</div>
 <div class="tab-overlay" id="alreadyCompletedOverlay">
   <div class="box">
     <h2>Survey Already Completed</h2>
@@ -384,7 +390,9 @@ const R = {
   // Order of the two middle blocks, 50/50: 'B2-B3' = ability test first, 'B3-B2' = penalty test first.
   blockOrder: Math.random() < 0.5 ? 'B2-B3' : 'B3-B2',
   // The one Stage 2 question used for the confidence (robot) task.
-  stage3PaidQuestion: 'S2Q' + (1 + Math.floor(Math.random()*10))
+  stage3PaidQuestion: 'S2Q' + (1 + Math.floor(Math.random()*10)),
+  // Task B: order of the 12 lotteries (B1-B6 base stakes, F1-F6 four times the stakes), one per screen.
+  orderTaskB: shuffledCopy(['B1','B2','B3','B4','B5','B6','F1','F2','F3','F4','F5','F6'])
 };
 const answers = { meta: R, participant:{name:null,email:null}, demographics:{}, background:{},
                    stage1:{}, taskA:{}, taskB:{}, taskC:{}, comprehensionCheck:{},
@@ -407,6 +415,9 @@ function handleTabHidden(){
   // answers are already submitted and completedAt is set), tab/window
   // switches no longer matter for data integrity, so stop guarding.
   if(answers.completedAt) return;
+  // Not guarded until the participant has entered and confirmed their name and email
+  // (information sheet, instructions and Participant Details pages are free to leave).
+  if(!(answers.participant && answers.participant.email)) return;
   const now = Date.now();
   // A real tab switch fires both 'visibilitychange' and window 'blur' at
   // once; debounce so that single action isn't counted as two violations.
@@ -688,7 +699,7 @@ function saveProgressSnapshot(){
   try{
     const all = getAllProgress();
     all[currentParticipantEmail] = {
-      R: { pid: R.pid, condition: R.condition, startedAt: R.startedAt, orderStage1: R.orderStage1, orderStage2: R.orderStage2, orderStage3: R.orderStage3, blockOrder: R.blockOrder, stage3PaidQuestion: R.stage3PaidQuestion },
+      R: { pid: R.pid, condition: R.condition, startedAt: R.startedAt, orderStage1: R.orderStage1, orderStage2: R.orderStage2, orderStage3: R.orderStage3, blockOrder: R.blockOrder, stage3PaidQuestion: R.stage3PaidQuestion, orderTaskB: R.orderTaskB },
       answers: answers,
       flowIndex: flowIndex,
       draft: collectDraft(),
@@ -990,15 +1001,54 @@ function orderedQuestions(list, order){
 let sidx = 0;
 let mainFlowBuilt = false;
 
+// ---------- INFORMATION SHEET AND CONSENT ----------
+addSection(sidx, `
+  <h1 class="sec-title">Information Sheet</h1>
+  <div class="instructions" style="line-height:1.55;">
+    <p style="margin:0 0 10px;"><b>Title of the study.</b> Decision-making in multiple-choice tests.</p>
+    <p style="margin:0 0 10px;">You are invited to take part in a research study on how people make decisions when answering multiple-choice tests. If you agree, you will answer some background questions, complete two short tests, make a few decisions involving money, tell us how sure you are of some answers, and complete a short questionnaire. The session takes about 80 minutes and is completed on your laptop through a secure link. About 1,000 people will take part.</p>
+    <p style="margin:0 0 10px;"><b>Payment.</b> You will receive Rs. 100 for taking part, plus additional earnings that depend on your answers and decisions. Each part explains how you can earn money in that part. All earnings are paid electronically at the end of the session.</p>
+    <p style="margin:0 0 10px;"><b>Risks and benefits.</b> There are no foreseeable risks. You may learn about your own test-taking and decision-making. The findings may help institutions design fairer tests.</p>
+    <p style="margin:0 0 10px;"><b>Voluntary participation.</b> Participation is voluntary, and you may stop at any time without penalty. Your participation has no bearing on any course grade.</p>
+    <p style="margin:0 0 10px;"><b>Privacy.</b> Your responses are stored under a participant code. Your e-mail address is used only to send you the link and to pay you. It is kept separately from your responses and deleted once payments are complete. Results are reported only in aggregate.</p>
+    <p style="margin:0;"><b>Contact.</b> Prof. Puneet Arora (<a href="mailto:puneet.arora@mdi.ac.in">puneet.arora@mdi.ac.in</a>) or Rimi Deb (<a href="mailto:ra_rimi_b@mdi.ac.in">ra_rimi_b@mdi.ac.in</a>). For questions about your rights as a participant, contact the MDI Institutional Review Board at <a href="mailto:irb@mdi.ac.in">irb@mdi.ac.in</a>. This study has been approved by the MDI Institutional Review Board (protocol MDI IRB 2026-47).</p>
+  </div>
+  <div class="card">
+    <div class="opts">
+      <label><input type="radio" name="consent" value="yes" onchange="consentChanged(this)"><span>I consent to participate.</span></label>
+      <label><input type="radio" name="consent" value="no" onchange="consentChanged(this)"><span>I do not consent to participate.</span></label>
+    </div>
+  </div>
+  <div class="flag" id="consentFlag" style="display:none;"></div>
+  <div class="navrow"><button onclick="finishConsent()">Continue</button></div>
+`);
+const SEC_CONSENT = sidx; sidx++;
+window.consentChanged = function(inp){
+  document.querySelectorAll('input[name=consent]').forEach(r=>r.closest('label').classList.toggle('checked', r.checked));
+  document.getElementById('consentFlag').style.display='none';
+};
+window.finishConsent = function(){
+  const sel = document.querySelector('input[name=consent]:checked');
+  const flagEl = document.getElementById('consentFlag');
+  if(!sel){ flagEl.textContent = 'Please choose one of the two options to continue.'; flagEl.style.display='block'; return; }
+  if(sel.value === 'no'){
+    answers.consent = { given:false, at:new Date().toISOString() };
+    document.getElementById('consentDeclinedOverlay').style.display = 'flex';
+    return;
+  }
+  answers.consent = { given:true, at:new Date().toISOString() };
+  goTo(SEC_CONSENT+1);
+};
+
 // ---------- GENERAL INSTRUCTIONS ----------
 addSection(sidx, `
   <h1 class="sec-title">Participant Survey</h1>
   <div class="instructions">
     <p style="margin:0 0 10px;">This survey has four blocks. You will not be able to return to an earlier block or task once you have moved on. Each block has its own instructions. Some tasks involve real monetary rewards based on your decisions and performance. Read the instructions carefully before you begin. Do not discuss your answers with other participants. Raise your hand if you have any questions.</p>
     <p style="margin:0 0 10px;" id="ruleIntro"></p>
-    <p style="margin:0;"><b>Note:</b> If you try to switch to other tabs while filling in the survey, your survey will automatically close and you will no longer be able to continue. However, if you mistakenly refresh the page or close the tab, you may start the survey from where you left off, after entering your institutional Email ID. You will only be able to resume once &mdash; if you close or refresh the tab and try to resume again after that, the survey will close and you will not be able to continue. If you try to refresh or close the tab, your browser will first ask you to confirm that you want to leave.</p>
+    <p style="margin:0;"><b>Note:</b> If you try to switch to other tabs while filling in the survey, your survey will automatically close and you will no longer be able to continue. However, if you mistakenly refresh the page or close the tab, you may start the survey from where you left off, after entering your institutional Email ID. You will only be able to resume once &mdash; if you close or refresh the tab and try to resume again after that, the survey will close and you will not be able to continue.</p>
   </div>
-  <div class="navrow"><button onclick="goTo(1)">Begin</button></div>
+  <div class="navrow"><button onclick="goTo(SEC_CONSENT+2)">Begin</button></div>
 `);
 sidx++;
 // The scoring rule is drawn when the survey opens (R.condition) and announced here. Penalties are introduced only
@@ -1082,7 +1132,7 @@ window.resumeSavedProgress = function(){
 // ---------- SECTION 1: BACKGROUND INFORMATION ----------
 const SEC_BACKGROUND = sidx;
 addSection(sidx, `
-  <h1 class="sec-title">Block 1 &middot; Basic Information</h1>
+  <h1 class="sec-title">Block 1 &middot; Background Questions</h1>
   <p class="sec-sub">Please answer the following questions before we begin. There are no right or wrong answers.</p>
   <div class="card">
     <div class="qtext">1. How familiar are you with penalty-based scoring rules in competitive examinations (for example, deductions for wrong answers in CAT, JEE, or similar tests)?</div>
@@ -1107,12 +1157,16 @@ addSection(sidx, `
   <div class="card">
     <div class="qtext">4. Which category of roles (typically sought by company recruiters) do you believe you are best suited for?</div>
     <div class="opts">
-      <label><input type="radio" name="rolecat" value="Initiative-driven"><span><b>Initiative-driven</b> (A role requiring initiative and commitment under uncertainty). Examples of such roles:
-        <br>&bull; A strategy consultant who recommends a bold market-entry plan to a client, making a well-reasoned call even though some assumptions cannot yet be fully tested.
-        <br>&bull; A product manager who launches a new feature on schedule, acting on the best customer insights available while research is still ongoing.</span></label>
-      <label><input type="radio" name="rolecat" value="Precision-driven"><span><b>Precision-driven</b> (A role requiring precision and error avoidance). Examples of such roles:
-        <br>&bull; An investment banking analyst who builds the valuation model for a deal, where a single spreadsheet error can mislead the client.
-        <br>&bull; A credit risk manager at a bank who checks every loan proposal against lending norms, because one wrong approval can cause large losses.</span></label>
+      <label><input type="radio" name="rolecat" value="Initiative-driven"><span><b>Initiative-driven</b> (a role requiring initiative and commitment under uncertainty, such as a strategy consultant who recommends a market-entry plan before all information is available, or a product manager who launches a feature on the best available evidence while research continues)</span></label>
+      <label><input type="radio" name="rolecat" value="Precision-driven"><span><b>Precision-driven</b> (a role requiring precision and error avoidance, such as an investment banking analyst whose valuation model must be error-free, or a credit risk manager whose approvals carry direct financial consequences)</span></label>
+    </div>
+  </div>
+  <div class="card">
+    <div class="qtext">5. The session includes ability assessments similar to CAT, GMAT, and GRE. Before you begin, where do you expect your performance to rank compared with all other participants who will take this survey?</div>
+    <div class="opts">
+      <label><input type="radio" name="priorRank" value="Top third"><span>Top third of participants</span></label>
+      <label><input type="radio" name="priorRank" value="Middle third"><span>Middle third</span></label>
+      <label><input type="radio" name="priorRank" value="Bottom third"><span>Bottom third</span></label>
     </div>
   </div>
   <div class="flag" id="bgFlag" style="display:none;"></div>
@@ -1137,6 +1191,7 @@ window.finishBackground = function(){
   const otherBlank = document.getElementById('examOtherCk').checked && !document.getElementById('examOtherText').value.trim();
   if(!anyPrep || otherBlank) missing.push('3');
   if(!val('input[name=rolecat]:checked')) missing.push('4');
+  if(!val('input[name=priorRank]:checked')) missing.push('5');
   if(missing.length){
     const f = document.getElementById('bgFlag');
     f.textContent = 'Please answer every question before continuing. Still to answer: ' + missing.join(', ') + (otherBlank ? ' (please write the name of the other examination).' : '.');
@@ -1147,7 +1202,8 @@ window.finishBackground = function(){
     examCount: document.getElementById('examCount').value,
     examPrep: Array.from(document.querySelectorAll('input[name=examprep]:checked')).map(x=>x.value)
                 .concat(document.getElementById('examOtherCk').checked ? ['Other: '+document.getElementById('examOtherText').value] : []),
-    roleCategory: (document.querySelector('input[name=rolecat]:checked')||{}).value || null
+    roleCategory: (document.querySelector('input[name=rolecat]:checked')||{}).value || null,
+    expectedRankBeforeTests: (document.querySelector('input[name=priorRank]:checked')||{}).value || null
   };
   buildMainFlowAndGo();
 };
@@ -1157,7 +1213,7 @@ let startStage1Fn = null;   // set once the main flow exists; goes to the first 
 function buildMainFlowAndGo(jumpToIndex, resumeDraft){
 if(mainFlowBuilt){
   if(jumpToIndex !== undefined && jumpToIndex !== null){ goTo(jumpToIndex); }
-  else if(startStage1Fn){ startStage1Fn(); }   // e.g. resumed on Basic Information, then continued
+  else if(startStage1Fn){ startStage1Fn(); }   // e.g. resumed on Background Questions, then continued
   return;
 }
 mainFlowBuilt = true;
@@ -1281,71 +1337,93 @@ window.finishTaskA = function(){
   goTo(SEC_TASKA+1);
 };
 
-// Task B: Loss Aversion
-const taskBLosses = [20,30,40,50,60,70];
-window.taskBChoice = function(rowIndex, idx){
-  monotoneTableChoice('taskB_', taskBLosses.length, rowIndex, idx, 'taskBOrderFlag', 'Accept', 'Reject');
+// Task B: Loss Aversion. 12 lotteries (B1-B6 at base stakes, F1-F6 at four times the stakes),
+// one per screen in this participant's random order (R.orderTaskB). Amounts are in Rs., not points.
+const TASKB_OFFERS = [
+  {id:'B1', win:12, lose:3},  {id:'B2', win:12, lose:6},  {id:'B3', win:12, lose:9},
+  {id:'B4', win:12, lose:12}, {id:'B5', win:12, lose:15}, {id:'B6', win:12, lose:18},
+  {id:'F1', win:48, lose:12}, {id:'F2', win:48, lose:24}, {id:'F3', win:48, lose:36},
+  {id:'F4', win:48, lose:48}, {id:'F5', win:48, lose:60}, {id:'F6', win:48, lose:72}
+];
+const TASKB_BY_ID = {}; TASKB_OFFERS.forEach(o=>{ TASKB_BY_ID[o.id] = o; });
+function taskBOrder(){
+  const ok = Array.isArray(R.orderTaskB) && R.orderTaskB.length === 12 && R.orderTaskB.every(id=>TASKB_BY_ID[id]);
+  return ok ? R.orderTaskB : TASKB_OFFERS.map(o=>o.id);
+}
+window.taskBPick = function(id, idx){
+  const card = document.querySelector(`[data-qid="taskB_${id}"]`);
+  card.querySelectorAll('.opts label').forEach((l,k)=>l.classList.toggle('checked', k===idx));
+  card.dataset.answered = idx;
+  const f = document.getElementById('taskBFlag_'+id); if(f) f.style.display='none';
+};
+window.taskBNext = function(id, nextPage){
+  const card = document.querySelector(`[data-qid="taskB_${id}"]`);
+  if(card.dataset.answered === undefined || card.dataset.answered === ''){
+    document.getElementById('taskBFlag_'+id).style.display='block'; return;
+  }
+  if(nextPage === null) finishTaskB(); else showStagePage('taskB', nextPage);
 };
 addSection(sidx, `
   <h1 class="sec-title">Block 1 &middot; Decision Tasks</h1>
-  <h2 class="part-title">Task B</h2>
-  <div class="instructions">
-    Below are 6 lotteries. In each one, you have a 50% chance of winning Rs. 60 and a 50% chance of losing an amount that differs from row to row, as shown in the table. For each row, choose either Accept or Reject.
-    <br><br>After you make all 6 choices, the computer will randomly pick one row for payment.
-    <ul style="margin:6px 0 6px 18px;padding:0;">
-      <li>If you accepted the lottery in that row, the computer will play it. If you win, Rs. 60 is added to your earnings. If you lose, the amount shown for that row is subtracted from your earnings.</li>
-      <li>If you rejected the lottery in that row, nothing is added or subtracted, and your earnings stay the same.</li>
-    </ul>
-    Whatever happens, you will always receive at least your participation fee of Rs. 125.
-    <br><br>Since any row could be the one that pays, choose carefully in every row.
+  <div class="qpage active" data-stage="taskB" data-page="0">
+    <h2 class="part-title">Task B</h2>
+    <div class="instructions">
+      Below are 12 lotteries. In each one, you have a 50% chance of winning and a 50% chance of losing an amount that differs from row to row. For each lottery, choose either Accept or Reject.
+      <br><br>After you make all 12 choices, the computer will randomly pick one lottery for payment.
+      <ul style="margin:6px 0 6px 18px;padding:0;">
+        <li>If you accepted that lottery, the computer will play it. If you win, the amount shown is added to your earnings. If you lose, the amount shown is subtracted from your earnings.</li>
+        <li>If you rejected that lottery, nothing is added or subtracted.</li>
+      </ul>
+      Whatever happens, you will always receive at least your participation fee of Rs. 100.
+      <br><br>Since any lottery could be the one that pays, choose carefully in every row.
+    </div>
+    <div class="pagernav"><span></span><button type="button" onclick="showStagePage('taskB',1)">Start &rarr;</button></div>
   </div>
-  <table class="choicetable">
-    <thead><tr><th style="width:70px;">Row</th><th>Lottery</th><th style="width:100px;">Accept</th><th style="width:100px;">Reject</th></tr></thead>
-    <tbody>
-      ${taskBLosses.map((l,i)=>`
-      <tr data-qid="taskB_${i}">
-        <td class="rownum">${i+1}</td>
-        <td>50% chance you win Rs. 60, 50% chance you lose Rs. ${l}</td>
-        <td class="opts"><label><input type="radio" name="taskB_${i}" onchange="taskBChoice(${i},0)"></label></td>
-        <td class="opts"><label><input type="radio" name="taskB_${i}" onchange="taskBChoice(${i},1)"></label></td>
-      </tr>`).join('')}
-    </tbody>
-  </table>
-  <div class="flag" id="taskBOrderFlag" style="display:none;"></div>
-  <div class="flag" id="taskBFlag" style="display:none;">Please answer every row before continuing.</div>
-  <div class="navrow"><button onclick="finishTaskB()">Continue</button></div>
+  ${taskBOrder().map((id,i)=>{ const o = TASKB_BY_ID[id]; const last = i===11; return `
+  <div class="qpage" data-stage="taskB" data-page="${i+1}">
+    <h2 class="part-title">Task B</h2>
+    <p class="qcounter">Lottery ${i+1} of 12</p>
+    <div class="card" data-qid="taskB_${id}">
+      <div class="qtext">50% chance you win <b>Rs. ${o.win}</b>, 50% chance you lose <b>Rs. ${o.lose}</b></div>
+      <div class="opts">
+        <label><input type="radio" name="taskB_${id}" value="Accept" onchange="taskBPick('${id}',0)"><span>Accept</span></label>
+        <label><input type="radio" name="taskB_${id}" value="Reject" onchange="taskBPick('${id}',1)"><span>Reject</span></label>
+      </div>
+    </div>
+    <div class="flag" id="taskBFlag_${id}" style="display:none;">Please choose Accept or Reject before continuing.</div>
+    <div class="pagernav"><span></span><button type="button" onclick="taskBNext('${id}', ${last ? 'null' : (i+2)})">${last ? 'Continue' : 'Next &rarr;'}</button></div>
+  </div>`; }).join('')}
 `);
 const SEC_TASKB = sidx; sidx++;
 window.finishTaskB = function(){
-  let complete = true; const resp = {};
-  taskBLosses.forEach((l,i)=>{
-    const card = document.querySelector(`[data-qid="taskB_${i}"]`);
-    const val = card.dataset.answered;
-    if(val===undefined||val==='') complete=false;
-    resp['row'+i] = val==='0'?'Accept':(val==='1'?'Reject':null);
-  });
-  if(!complete){ document.getElementById('taskBFlag').style.display='block'; return; }
-  // Step 1: randomly select which of the 6 rows will be played out for payment.
-  const chosenRow = Math.floor(Math.random()*6);
-  const chosenDecision = resp['row'+chosenRow]; // 'Accept' or 'Reject'
-  const lossAmt = taskBLosses[chosenRow];
+  const order = taskBOrder(); const resp = {};
+  for(const id of order){
+    const val = document.querySelector(`[data-qid="taskB_${id}"]`).dataset.answered;
+    if(val===undefined || val===''){ showStagePage('taskB', order.indexOf(id)+1); document.getElementById('taskBFlag_'+id).style.display='block'; return; }
+    resp[id] = val==='0' ? 'Accept' : 'Reject';
+  }
+  // Step 1: the computer picks one of the 12 lotteries at random for payment.
+  const chosenId = TASKB_OFFERS[Math.floor(Math.random()*12)].id;
+  const offer = TASKB_BY_ID[chosenId];
+  const chosenDecision = resp[chosenId];
   let randomDraw = null, payoutOutcome, payoutAmount;
   if(chosenDecision === 'Accept'){
-    // Step 2: play out the 50/50 lottery only if the participant accepted this row.
-    randomDraw = Math.random()*100; // uniform draw on [0,100)
+    // Step 2: an accepted lottery is played out, 50/50.
+    randomDraw = Math.random()*100;
     const won = randomDraw < 50;
     payoutOutcome = won ? 'win' : 'lose';
-    payoutAmount = won ? 60 : -lossAmt;
+    payoutAmount = won ? offer.win : -offer.lose;
   } else {
-    // Rejected rows are not gambled on: the outcome is simply Rs 0.
-    payoutOutcome = 'rejected';
-    payoutAmount = 0;
+    payoutOutcome = 'rejected'; payoutAmount = 0;
   }
   answers.taskB = {
     responses: resp,
-    randomlySelectedRow: chosenRow,
+    displayOrder: order.join(','),
+    randomlySelectedLottery: chosenId,
+    selectedLotteryPosition: order.indexOf(chosenId)+1,
     chosenDecision: chosenDecision,
-    lossAmountForRow: lossAmt,
+    winAmountForLottery: offer.win,
+    lossAmountForLottery: offer.lose,
     randomDraw: randomDraw!==null ? Math.round(randomDraw*100)/100 : null,
     payoutOutcome: payoutOutcome,
     payoutAmount: payoutAmount
@@ -1379,31 +1457,21 @@ window.finishStage1 = function(auto){
 // ---------- SECTION 2 (cont.): BELIEFS ABOUT STAGE 1 PERFORMANCE ----------
 addSection(sidx, `
   <h1 class="sec-title">Block ${BL_NOPEN} &middot; Your Performance</h1>
-  <div class="instructions">Please answer the following two questions about your performance in this ability test (i.e., the 10 questions test just attempted).</div>
+  <div class="instructions">Please answer the following question about your performance in this ability test (i.e., the 10 questions test just attempted).</div>
   <div class="card">
-    <div class="qtext">Question 1: Out of the 10 questions in this test, how many do you think you answered correctly?</div>
+    <div class="qtext">Out of the 10 questions in this test, how many do you think you answered correctly?</div>
     I think I answered approximately <input type="number" id="confAbs" style="width:100px;display:inline-block;" min="0" max="10"> questions correctly out of 10.
     <div class="footnote">You earn Rs. 20 if your estimate is within one of the actual number of questions you answered correctly in this test (for example, if you actually got 6 right, an estimate of 5, 6 or 7 earns Rs. 20).</div>
   </div>
-  <div class="card">
-    <div class="qtext">Question 2: Compared to all other participants in today\u2019s session, how do you think your performance in this test ranks?</div>
-    <div class="opts">
-      <label><input type="radio" name="confRel" value="Top third"><span>Top third of participants</span></label>
-      <label><input type="radio" name="confRel" value="Middle third"><span>Middle third</span></label>
-      <label><input type="radio" name="confRel" value="Bottom third"><span>Bottom third</span></label>
-    </div>
-    <div class="footnote">This question is for research purposes only and does not affect your payment.</div>
-  </div>
-  <div class="flag" id="confFlag" style="display:none;">Please answer both questions (Question 1 must be a whole number from 0 to 10).</div>
+  <div class="flag" id="confFlag" style="display:none;">Please enter a whole number from 0 to 10.</div>
   <div class="navrow"><button onclick="finishConfidence()">Continue</button></div>
 `);
 const SEC_CONFIDENCE = sidx; sidx++;
 window.finishConfidence = function(){
   const abs = document.getElementById('confAbs').value;
-  const rel = (document.querySelector('input[name=confRel]:checked')||{}).value;
   const absNum = Number(abs);
-  if(abs===''||!rel||!Number.isInteger(absNum)||absNum<0||absNum>10){ document.getElementById('confFlag').style.display='block'; return; }
-  answers.confidence = { absoluteEstimate: absNum, relativeRank: rel };
+  if(abs===''||!Number.isInteger(absNum)||absNum<0||absNum>10){ document.getElementById('confFlag').style.display='block'; return; }
+  answers.confidence = { absoluteEstimate: absNum };
   goToNextFrom(SEC_CONFIDENCE);
 };
 
@@ -1842,22 +1910,20 @@ window.finishGambleTask = function(){
 // ---------- BLOCK 3 (end): POST-TEST QUESTIONS ----------
 function likertRow(id, text){
   return `<div class="likert-row" data-likert="${id}">
-    <div style="max-width:55%;">${text}</div>
+    <div style="max-width:55%;">${id}. ${text}</div>
     <div class="likert-scale">
-      ${[1,2,3,4,5,6,7].map(n=>`<label><input type="radio" name="${id}" value="${n}" onchange="likertSet('${id}',${n})">${n}</label>`).join('')}
+      ${[1,2,3,4,5,6,7].map(n=>`<label><input type="radio" name="post_${id}" value="${n}" onchange="likertSet('${id}',${n})">${n}</label>`).join('')}
     </div>
   </div>`;
 }
 const postSurveyItems = [
-  {id:'ps1', text:'The penalties in this test felt large.'},
-  {id:'ps2', text:'I was worried about losing points for wrong answers.'},
-  {id:'ps3', text:'The stakes in this assessment felt high.'},
-  {id:'ps4', text:'I found the scoring rule easy to understand. (R)'},
-  {id:'ps5', text:'Skipping a question felt safer than risking a wrong answer.'}
+  {id:'1', text:'The penalties in this test felt large.'},
+  {id:'2', text:'I was worried about losing points for wrong answers.'},
+  {id:'3', text:'Skipping a question felt safer than risking a wrong answer.'}
 ];
 addSection(sidx, `
   <h1 class="sec-title">Block ${BL_PEN} &middot; Post-Test Questions</h1>
-  <div class="instructions">Please rate your agreement with each statement using a scale from 1 to 7: 1 = Strongly Disagree &hellip; 4 = Neither Agree nor Disagree &hellip; 7 = Strongly Agree. Answer based on your experience in the ability test of this block only. (R) indicates a reverse-coded item.</div>
+  <div class="instructions">Please rate your agreement with each statement using a scale from 1 to 7: 1 = Strongly Disagree &hellip; 4 = Neither Agree nor Disagree &hellip; 7 = Strongly Agree. Answer based on your experience in the ability test of this block only.</div>
   <div class="card">${postSurveyItems.map(it=>likertRow(it.id, it.text)).join('')}</div>
   <div class="flag" id="postSurveyFlag" style="display:none;">Please rate every statement.</div>
   <div class="navrow"><button onclick="finishPostSurvey()">Continue</button></div>
@@ -2028,7 +2094,7 @@ function renderEarningsBreakdown(earnings){
     </div>
     <div style="padding:10px 0 2px;display:flex;justify-content:space-between;align-items:baseline;">
       <div><div style="font-weight:700;font-size:15.5px;">Final Earnings</div>
-        <div style="font-size:13px;color:#5a5f52;margin-top:3px;">Total rounded up to the next multiple of Rs. 50.</div></div>
+        <div style="font-size:13px;color:#5a5f52;margin-top:3px;">${earnings.minimumApplied ? 'Your total is below the Rs. 100 participation fee, so you receive the minimum payment of Rs. 100.' : 'Total rounded up to the next multiple of Rs. 50.'}</div></div>
       <div style="font-family:var(--mono);font-weight:700;font-size:17px;color:var(--accent);">${fmtRs(earnings.total)}</div>
     </div>`;
   if(earnings.note){
@@ -2038,7 +2104,7 @@ function renderEarningsBreakdown(earnings){
 }
 
 function computeEarnings(){
-  const FIXED_FEE = 125;
+  const FIXED_FEE = 100;
   let stage1Correct = 0;
   Object.values(answers.stage1.responses || {}).forEach(r=>{ if(r && r.chosen === r.correct) stage1Correct++; });
   const stage1Points = stage1Correct * RULE.correct;
@@ -2072,13 +2138,14 @@ function computeEarnings(){
   let taskBPay = 0;
   if(answers.taskB && answers.taskB.payoutAmount !== undefined && answers.taskB.payoutAmount !== null){
     const tb = answers.taskB;
-    const row = tb.randomlySelectedRow;
     taskBPay = tb.payoutAmount;
+    const pos = tb.selectedLotteryPosition;
+    const desc = `a 50% chance to win Rs. ${tb.winAmountForLottery} and a 50% chance to lose Rs. ${tb.lossAmountForLottery}`;
     let calcText;
     if(tb.chosenDecision === 'Accept'){
-      calcText = `Row ${row+1} of 6 was randomly selected to count for payment. You had chosen to Accept that lottery, i.e. a 50% chance to win Rs. 60 and a 50% chance to lose Rs. ${tb.lossAmountForRow}. The system then randomly played out this lottery (random draw: ${tb.randomDraw} out of 100, needed to be below 50 to win) and the outcome was ${tb.payoutOutcome === 'win' ? ('a win of Rs. ' + tb.payoutAmount) : ('a loss of Rs. ' + Math.abs(tb.payoutAmount))}.`;
+      calcText = `Lottery ${pos} of 12 was randomly selected to count for payment. You had chosen to Accept that lottery, i.e. ${desc}. The system then randomly played out this lottery (random draw: ${tb.randomDraw} out of 100, needed to be below 50 to win) and the outcome was ${tb.payoutOutcome === 'win' ? ('a win of Rs. ' + tb.payoutAmount) : ('a loss of Rs. ' + Math.abs(tb.payoutAmount))}.`;
     } else {
-      calcText = `Row ${row+1} of 6 was randomly selected to count for payment. You had chosen to Reject that lottery (50% chance to win Rs. 60, 50% chance to lose Rs. ${tb.lossAmountForRow}), so no lottery was played and you neither gained nor lost any amount.`;
+      calcText = `Lottery ${pos} of 12 was randomly selected to count for payment. You had chosen to Reject that lottery (${desc}), so no lottery was played and you neither gained nor lost any amount.`;
     }
     breakdown.push({
       section: 'Block 1 · Task B',
@@ -2157,7 +2224,11 @@ function computeEarnings(){
   breakdown.sort((a,b) => blockNo(a.section) - blockNo(b.section));
   const exactTotal = Math.round((FIXED_FEE + stage1Pay + estimatePay + taskAPay + taskBPay + stage2Pay + s3NewPay + s3ConfPay + bntPay)*100)/100;
   // Amount paid: the exact total rounded UP to the next multiple of Rs. 50 (e.g. 156 -> 200; 150 stays 150).
-  const total = Math.ceil(exactTotal / 50) * 50;
+  const rounded = Math.ceil(exactTotal / 50) * 50;
+  // Minimum payment: nobody is paid less than the Rs. 100 participation fee.
+  const MIN_PAYMENT = 100;
+  const minimumApplied = rounded < MIN_PAYMENT;
+  const total = minimumApplied ? MIN_PAYMENT : rounded;
 
   answers.earnings = {
     fixedFee: FIXED_FEE,
@@ -2171,6 +2242,8 @@ function computeEarnings(){
     taskB: { pay: taskBPay },
     breakdown: breakdown,
     exactTotal: exactTotal,
+    roundedTotal: rounded,
+    minimumApplied: minimumApplied,
     total: total
   };
   return answers.earnings;
@@ -2209,7 +2282,7 @@ startStage1Fn = ()=>{ goTo(SEC_TASKA); };
    are built eagerly above; the rest is built lazily once we know the
    participant's email and whether we are resuming a saved session)
 ===================================================================== */
-flow.length = 16;
+flow.length = 17;
 goTo(0);
 
 /* ===== ON-SCREEN CALCULATOR LOGIC ===== */
