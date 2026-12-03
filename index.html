@@ -1297,7 +1297,7 @@ function monotoneTableChoice(prefix, nRows, i, idx, flagId, firstLabel, secondLa
       document.querySelectorAll(`[data-qid="${prefix}${i}"] input[type=radio]`)
         .forEach((r,ri)=>{ r.checked = (prev !== undefined && prev !== '' && Number(prev) === ri); });
       if(msg){
-        msg.textContent = `You chose ${secondLabel} in row ${blocker+1}, so every row below it is also ${secondLabel}. To choose ${firstLabel} in row ${i+1}, first change row ${blocker+1} to ${firstLabel}.`;
+        msg.textContent = `You chose ${secondLabel} in row ${blocker+1}, so every row below must be automatically Option B. To choose ${firstLabel} in row ${i+1}, first change row ${blocker+1} to ${firstLabel}.`;
         msg.style.display = 'block';
       }
       return;
@@ -1426,7 +1426,7 @@ addSection(sidx, `
   <div class="qpage active" data-stage="taskB" data-page="0">
     <h2 class="part-title">Task B</h2>
     <div class="instructions">
-      Below are 12 lotteries, shown on two pages with six on each page. In each one, you have a 50% chance of winning and a 50% chance of losing an amount that differs from row to row. For each lottery, choose either Accept or Reject.
+      For this task there are 12 lotteries, shown on two pages with six on each page. In each one, you have a 50% chance of winning and a 50% chance of losing an amount that differs from row to row. For each lottery, choose either Accept or Reject.
       <br><br>After you make all 12 choices, the computer will randomly pick one lottery for payment.
       <ul style="margin:6px 0 6px 18px;padding:0;">
         <li>If you accepted that lottery, the computer will play it. If you win, the amount shown is added to your earnings. If you lose, the amount shown is subtracted from your earnings.</li>
