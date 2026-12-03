@@ -1269,13 +1269,13 @@ const RULE_BANNER = `<div class="instructions warn" style="padding:8px 14px;marg
 
 // ---------- BLOCK LAYOUT ----------
 // Block 1 (basic information, Task A, Task B) always comes first and Block 4 (numeracy, demographics) last.
-// The ability test ("Block 2", 2 screens) and the penalty block ("Block 3", 7 screens) appear in random order
+// The ability test ("Block 2", 2 screens) and the penalty block ("Block 3", 6 screens) appear in random order
 // (R.blockOrder, drawn 50/50 when the survey opens). Blocks are labelled in the order this participant sees them.
 // Screen numbers are assigned in viewing order, so navigation always moves to the next number.
 const TEST_FIRST = R.blockOrder !== 'B3-B2';
 const BL_NOPEN = TEST_FIRST ? 2 : 3;     // label of the ability test block (no penalty)
 const BL_PEN   = TEST_FIRST ? 3 : 2;     // label of the penalty block
-const N_SCREENS_NOPEN = 2, N_SCREENS_PEN = 7;
+const N_SCREENS_NOPEN = 2, N_SCREENS_PEN = 6;
 function checkLayout(expected, where){ if(sidx !== expected) console.error('Screen layout mismatch at ' + where + ': ' + sidx + ' vs ' + expected); }
 // Move to the next screen; start the ability-test clock when that screen is the ability test.
 function goToNextFrom(sec){ goTo(sec+1); if(flowIndex === SEC_STAGE1) beginStage1(); }
@@ -1888,7 +1888,7 @@ window.finishStage3 = function(auto){
   goTo(SEC_STAGE3+1);
 };
 
-// ---------- BLOCK 3 (cont.): CHOICE TASK, 11 options scored under the participant's own rule ----------
+// ---------- BLOCK 3 (end): CHOICE TASK, 11 options scored under the participant's own rule ----------
 // Win chances 10,15,...,55 percent, then a 90 percent attention check. Declining scores 0.
 // One decision is paid; its points are added to the Stage 2 (Section 4) points before conversion to Rs.
 const GAMBLE_PROBS = [90,55,50,45,40,35,30,25,20,15,10];   // row 1 (90%) is the attention check
@@ -1963,38 +1963,7 @@ window.finishGambleTask = function(){
     outcome: outcome,
     points: points
   };
-  goTo(SEC_GAMBLE+1);
-};
-
-// ---------- BLOCK 3 (end): POST-TEST QUESTIONS ----------
-function likertRow(id, text){
-  return `<div class="likert-row" data-likert="${id}">
-    <div style="max-width:55%;">${id}. ${text}</div>
-    <div class="likert-scale">
-      ${[1,2,3,4,5,6,7].map(n=>`<label><input type="radio" name="post_${id}" value="${n}" onchange="likertSet('${id}',${n})">${n}</label>`).join('')}
-    </div>
-  </div>`;
-}
-const postSurveyItems = [
-  {id:'1', text:'The penalties in this test felt large.'},
-  {id:'2', text:'I was worried about losing points for wrong answers.'},
-  {id:'3', text:'Skipping a question felt safer than risking a wrong answer.'}
-];
-addSection(sidx, `
-  <h1 class="sec-title">Block ${BL_PEN} &middot; Post-Test Questions</h1>
-  <div class="instructions">Please rate your agreement with each statement using a scale from 1 to 7: 1 = Strongly Disagree &hellip; 4 = Neither Agree nor Disagree &hellip; 7 = Strongly Agree. Answer based on your experience in the ability test of this block only.</div>
-  <div class="card">${postSurveyItems.map(it=>likertRow(it.id, it.text)).join('')}</div>
-  <div class="flag" id="postSurveyFlag" style="display:none;">Please rate every statement.</div>
-  <div class="navrow"><button onclick="finishPostSurvey()">Continue</button></div>
-`);
-const SEC_POSTSURVEY = sidx; sidx++;
-const postSurveyVals = {};
-window.likertSet = function(id, val){ postSurveyVals[id]=val; };
-window.finishPostSurvey = function(){
-  const allDone = postSurveyItems.every(it=>postSurveyVals[it.id]!==undefined);
-  if(!allDone){ document.getElementById('postSurveyFlag').style.display='block'; return; }
-  answers.postSurvey = Object.assign({}, postSurveyVals);
-  goToNextFrom(SEC_POSTSURVEY);
+  goToNextFrom(SEC_GAMBLE);
 };
 
 checkLayout(TEST_FIRST ? MID_START + N_SCREENS_NOPEN + N_SCREENS_PEN : MID_START + N_SCREENS_PEN, 'penalty block');
@@ -2040,6 +2009,38 @@ window.finishBNT = function(){
   goTo(SEC_BNT+1);
 };
 
+
+
+// ---------- BLOCK 4 (cont.): POST-TEST QUESTIONS (after the numeracy questions, before demographics) ----------
+function likertRow(id, text){
+  return `<div class="likert-row" data-likert="${id}">
+    <div style="max-width:55%;">${id}. ${text}</div>
+    <div class="likert-scale">
+      ${[1,2,3,4,5,6,7].map(n=>`<label><input type="radio" name="post_${id}" value="${n}" onchange="likertSet('${id}',${n})">${n}</label>`).join('')}
+    </div>
+  </div>`;
+}
+const postSurveyItems = [
+  {id:'1', text:'The penalties in this test felt large.'},
+  {id:'2', text:'I was worried about losing points for wrong answers.'},
+  {id:'3', text:'Skipping a question felt safer than risking a wrong answer.'}
+];
+addSection(sidx, `
+  <h1 class="sec-title">Block 4 &middot; Post-Test Questions</h1>
+  <div class="instructions">Please rate your agreement with each statement using a scale from 1 to 7: 1 = Strongly Disagree &hellip; 4 = Neither Agree nor Disagree &hellip; 7 = Strongly Agree. Answer based on your experience in the ability test in Block ${BL_PEN}, where wrong answers lost points.</div>
+  <div class="card">${postSurveyItems.map(it=>likertRow(it.id, it.text)).join('')}</div>
+  <div class="flag" id="postSurveyFlag" style="display:none;">Please rate every statement.</div>
+  <div class="navrow"><button onclick="finishPostSurvey()">Continue</button></div>
+`);
+const SEC_POSTSURVEY = sidx; sidx++;
+const postSurveyVals = {};
+window.likertSet = function(id, val){ postSurveyVals[id]=val; };
+window.finishPostSurvey = function(){
+  const allDone = postSurveyItems.every(it=>postSurveyVals[it.id]!==undefined);
+  if(!allDone){ document.getElementById('postSurveyFlag').style.display='block'; return; }
+  answers.postSurvey = Object.assign({}, postSurveyVals);
+  goTo(SEC_POSTSURVEY+1);
+};
 
 
 // ---------- BLOCK 4 (end): DEMOGRAPHICS ----------
