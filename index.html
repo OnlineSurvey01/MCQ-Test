@@ -1297,7 +1297,7 @@ function monotoneTableChoice(prefix, nRows, i, idx, flagId, firstLabel, secondLa
       document.querySelectorAll(`[data-qid="${prefix}${i}"] input[type=radio]`)
         .forEach((r,ri)=>{ r.checked = (prev !== undefined && prev !== '' && Number(prev) === ri); });
       if(msg){
-        msg.textContent = `You chose ${secondLabel} in row ${blocker+1}, so every row below it must be automatically Option B. To choose ${firstLabel} in row ${i+1}, first change row ${blocker+1} to ${firstLabel}.`;
+        msg.textContent = `You chose ${secondLabel} in row ${blocker+1}, so every row below it must be automatically ${secondLabel}. To choose ${firstLabel} in row ${i+1}, first change row ${blocker+1} to ${firstLabel}.`;
         msg.style.display = 'block';
       }
       return;
