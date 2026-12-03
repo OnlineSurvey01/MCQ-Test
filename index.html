@@ -391,8 +391,8 @@ const R = {
   blockOrder: Math.random() < 0.5 ? 'B2-B3' : 'B3-B2',
   // The one Stage 2 question used for the confidence (robot) task.
   stage3PaidQuestion: 'S2Q' + (1 + Math.floor(Math.random()*10)),
-  // Task B: order of the 12 lotteries (B1-B6 base stakes, F1-F6 four times the stakes), one per screen.
-  orderTaskB: shuffledCopy(['B1','B2','B3','B4','B5','B6','F1','F2','F3','F4','F5','F6'])
+  // Task B: which set of six lotteries comes first, 50/50: 'B-F' = base stakes first, 'F-B' = four times the stakes first.
+  taskBStakeOrder: Math.random() < 0.5 ? 'B-F' : 'F-B'
 };
 const answers = { meta: R, participant:{name:null,email:null}, demographics:{}, background:{},
                    stage1:{}, taskA:{}, taskB:{}, taskC:{}, comprehensionCheck:{},
@@ -570,7 +570,7 @@ function lockSurveyForTabSwitch(){
    Google Sheet, in addition to the local autosave. Leave it blank
    ('') to disable this and rely on local storage only.
 ===================================================================== */
-const GOOGLE_SHEET_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxhhmublP4eLTkN8YkUCQZhBCEAWD3ejXOVSkjQ4Y5D4jLPrltbvlK3jCm7hU9C3NrB/exec';
+const GOOGLE_SHEET_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbw0v7_hfONwVXpLYpiTG2TSLywiSN8InCPY4oUxYAMOzutIzvHyQ6ZZnlsoPSruXVTaJA/exec';
 function syncToGoogleSheet(){
   if(!GOOGLE_SHEET_WEBAPP_URL || !currentParticipantEmail) return;
   try{
@@ -699,7 +699,7 @@ function saveProgressSnapshot(){
   try{
     const all = getAllProgress();
     all[currentParticipantEmail] = {
-      R: { pid: R.pid, condition: R.condition, startedAt: R.startedAt, orderStage1: R.orderStage1, orderStage2: R.orderStage2, orderStage3: R.orderStage3, blockOrder: R.blockOrder, stage3PaidQuestion: R.stage3PaidQuestion, orderTaskB: R.orderTaskB },
+      R: { pid: R.pid, condition: R.condition, startedAt: R.startedAt, orderStage1: R.orderStage1, orderStage2: R.orderStage2, orderStage3: R.orderStage3, blockOrder: R.blockOrder, stage3PaidQuestion: R.stage3PaidQuestion, taskBStakeOrder: R.taskBStakeOrder },
       answers: answers,
       flowIndex: flowIndex,
       draft: collectDraft(),
@@ -1002,26 +1002,63 @@ let sidx = 0;
 let mainFlowBuilt = false;
 
 // ---------- INFORMATION SHEET AND CONSENT ----------
+// Screen 1 shows the information sheet; "Continue to Consent Form" reveals the consent choice (screen 2) in the same section.
 addSection(sidx, `
+  <div id="infoSheetPage">
   <h1 class="sec-title">Information Sheet</h1>
   <div class="instructions" style="line-height:1.55;">
-    <p style="margin:0 0 10px;"><b>Title of the study.</b> Decision-making in multiple-choice tests.</p>
-    <p style="margin:0 0 10px;">You are invited to take part in a research study on how people make decisions when answering multiple-choice tests. If you agree, you will answer some background questions, complete two short tests, make a few decisions involving money, tell us how sure you are of some answers, and complete a short questionnaire. The session takes about 80 minutes and is completed on your laptop through a secure link. About 1,000 people will take part.</p>
-    <p style="margin:0 0 10px;"><b>Payment.</b> You will receive Rs. 100 for taking part, plus additional earnings that depend on your answers and decisions. Each part explains how you can earn money in that part. All earnings are paid electronically at the end of the session.</p>
-    <p style="margin:0 0 10px;"><b>Risks and benefits.</b> There are no foreseeable risks. You may learn about your own test-taking and decision-making. The findings may help institutions design fairer tests.</p>
-    <p style="margin:0 0 10px;"><b>Voluntary participation.</b> Participation is voluntary, and you may stop at any time without penalty. Your participation has no bearing on any course grade.</p>
-    <p style="margin:0 0 10px;"><b>Privacy.</b> Your responses are stored under a participant code. Your e-mail address is used only to send you the link and to pay you. It is kept separately from your responses and deleted once payments are complete. Results are reported only in aggregate.</p>
-    <p style="margin:0;"><b>Contact.</b> Prof. Puneet Arora (<a href="mailto:puneet.arora@mdi.ac.in">puneet.arora@mdi.ac.in</a>) or Rimi Deb (<a href="mailto:ra_rimi_b@mdi.ac.in">ra_rimi_b@mdi.ac.in</a>). For questions about your rights as a participant, contact the MDI Institutional Review Board at <a href="mailto:irb@mdi.ac.in">irb@mdi.ac.in</a>. This study has been approved by the MDI Institutional Review Board (protocol MDI IRB 2026-47).</p>
+    <p style="margin:0 0 10px;">This form aims to furnish you with information that could influence your decision regarding your participation in this research project. The individual conducting the research will address any queries you may have. Take the time to review the details provided below and raise any concerns before reaching a decision on whether to participate. Should you choose to engage in this study, your consent will be documented using this form.</p>
+    <p style="margin:14px 0 6px;"><b>Title of the study: Decision-Making in Multiple-Choice Tests</b></p>
+    <p style="margin:0 0 10px;">You have been asked to participate in a research study about how different scoring rules influence decision-making and performance in multiple-choice assessments.</p>
+    <p style="margin:0 0 10px;">If you agree to participate in this study, you will be asked to:</p>
+    <ul style="margin:0 0 10px 18px;padding:0;">
+      <li>Complete an informed consent form.</li>
+      <li>Provide basic background information.</li>
+      <li>Complete a short baseline assessment and questionnaires measuring decision-making and behavioral preferences.</li>
+      <li>Complete two short multiple-choice assessments. Note that these tests are for research purposes only and do not affect your academic grades or other academic outcomes.</li>
+      <li>Complete a brief post-assessment questionnaire about your experience during the test.</li>
+      <li>Provide basic demographic information.</li>
+    </ul>
+    <p style="margin:0 0 10px;">Your participation will take approximately 80 minutes and is completed on your laptop through a secure link. Approximately 1000 participants will take part in this study.</p>
+    <p style="margin:0 0 10px;"><b>Note:</b> Participants will not be audio/video recorded.</p>
+    <p style="margin:14px 0 6px;"><b>What are the risks/discomfort involved in this study?</b></p>
+    <p style="margin:0 0 10px;">There are no foreseeable risks to participating in this study.</p>
+    <p style="margin:14px 0 6px;"><b>What are the possible benefits of this study?</b></p>
+    <p style="margin:0 0 10px;">You will receive no direct benefit from participating in this study; however, you may learn about your own test-taking and decision-making strategies. The findings may help institutions design fairer tests.</p>
+    <p style="margin:14px 0 6px;"><b>Do you have to participate?</b></p>
+    <p style="margin:0 0 10px;">No, your participation is voluntary. You may decide not to participate at all or, if you start the study, you may withdraw at any time. Your participation has no bearing on any course grade.</p>
+    <p style="margin:14px 0 6px;"><b>Will there be any compensation?</b></p>
+    <p style="margin:0 0 10px;">You will receive Rs. 100 for taking part, plus additional earnings that depend on your answers and decisions. Each part explains how you can earn money in that part. All earnings are paid electronically at the end of the session.</p>
+    <p style="margin:14px 0 6px;"><b>Privacy &amp; Confidentiality</b></p>
+    <p style="margin:0 0 10px;">Your responses are stored under a participant code. Your e-mail address is used only to send you the link and to pay you. It is kept separately from your responses and deleted once payments are complete. Results are reported only in aggregate and no individual participant will be identifiable in any resulting publication or presentation.</p>
+    <p style="margin:0 0 10px;">If the Institutional Review Board needs to review the study&rsquo;s records, any information that could identify you will be protected within the limits of the law. Your data will not be shared beyond the research team without your permission, except where required by law. De-identified data from this study, stripped of your name, email, and any other identifying information, may be shared with other researchers for future research not described in this consent form. In all such cases, the shared data will contain no information that could link it back to you or your participation in this study.</p>
+    <p style="margin:14px 0 6px;"><b>Whom to contact with questions about the study?</b></p>
+    <p style="margin:0 0 10px;">Prior, during or after your participation you can contact the researcher <b>Prof. Puneet Arora</b> at <b><a href="mailto:puneet.arora@mdi.ac.in">puneet.arora@mdi.ac.in</a></b> or <b>Rimi Deb</b> at <b><a href="mailto:ra_rimi_b@mdi.ac.in">ra_rimi_b@mdi.ac.in</a></b> for any questions or if you feel that you have been harmed.</p>
+    <p style="margin:14px 0 6px;"><b>What are my rights as a research participant?</b></p>
+    <p style="margin:0 0 10px;">Participation in this study is voluntary. You can withdraw from this study at any point of time.</p>
+    <p style="margin:0 0 10px;">For further queries, contact MDI Institutional Review Board by email at <a href="mailto:irb@mdi.ac.in">irb@mdi.ac.in</a>.</p>
+    <p style="margin:14px 0 6px;"><b>Participation</b></p>
+    <p style="margin:0 0 10px;">If you agree to participate, please share your consent on the Consent form (to be shared next).</p>
+    <p style="margin:0;"><b>NOTE:</b> This study has been approved by the MDI Institutional Review Board (protocol MDI IRB 2026-47).</p>
   </div>
+  <div class="navrow"><button onclick="showConsentForm()">Continue to Consent Form</button></div>
+  </div>
+  <div id="consentFormPage" style="display:none;">
+  <h1 class="sec-title">Consent Form</h1>
+  <p class="sec-sub">Title of the study: Decision-Making in Multiple-Choice Tests</p>
   <div class="card">
+    <div class="qtext">I have read the information sheet. Please choose one option.</div>
     <div class="opts">
       <label><input type="radio" name="consent" value="yes" onchange="consentChanged(this)"><span>I consent to participate.</span></label>
       <label><input type="radio" name="consent" value="no" onchange="consentChanged(this)"><span>I do not consent to participate.</span></label>
     </div>
   </div>
   <div class="flag" id="consentFlag" style="display:none;"></div>
-  <div class="navrow"><button onclick="finishConsent()">Continue</button></div>
+  <div class="navrow" style="justify-content:space-between;"><button class="secondary" onclick="showInfoSheet()">&larr; Back to Information Sheet</button><button onclick="finishConsent()">Continue</button></div>
+  </div>
 `);
+window.showConsentForm = function(){ document.getElementById('infoSheetPage').style.display='none'; document.getElementById('consentFormPage').style.display='block'; window.scrollTo(0,0); };
+window.showInfoSheet = function(){ document.getElementById('consentFormPage').style.display='none'; document.getElementById('infoSheetPage').style.display='block'; window.scrollTo(0,0); };
 const SEC_CONSENT = sidx; sidx++;
 window.consentChanged = function(inp){
   document.querySelectorAll('input[name=consent]').forEach(r=>r.closest('label').classList.toggle('checked', r.checked));
@@ -1245,7 +1282,7 @@ function checkLayout(expected, where){ if(sidx !== expected) console.error('Scre
 function goToNextFrom(sec){ goTo(sec+1); if(flowIndex === SEC_STAGE1) beginStage1(); }
 
 // ---------- BLOCK 1 (cont.): DECISION TASKS A AND B (separate pages) ----------
-/* Shared rule for the choice tables (Task A, Task B, Section 6):
+/* Shared rule for the choice tables (Task A, both Task B pages, Choice Task):
    choosing the second option (Option B / Reject / Decline) in a row also selects it for
    every row below. The first option can be chosen (or switched back to) only if no row
    above has the second option, so the second option is never followed by the first. */
@@ -1337,38 +1374,60 @@ window.finishTaskA = function(){
   goTo(SEC_TASKA+1);
 };
 
-// Task B: Loss Aversion. 12 lotteries (B1-B6 at base stakes, F1-F6 at four times the stakes),
-// one per screen in this participant's random order (R.orderTaskB). Amounts are in Rs., not points.
-const TASKB_OFFERS = [
-  {id:'B1', win:12, lose:3},  {id:'B2', win:12, lose:6},  {id:'B3', win:12, lose:9},
-  {id:'B4', win:12, lose:12}, {id:'B5', win:12, lose:15}, {id:'B6', win:12, lose:18},
-  {id:'F1', win:48, lose:12}, {id:'F2', win:48, lose:24}, {id:'F3', win:48, lose:36},
-  {id:'F4', win:48, lose:48}, {id:'F5', win:48, lose:60}, {id:'F6', win:48, lose:72}
-];
-const TASKB_BY_ID = {}; TASKB_OFFERS.forEach(o=>{ TASKB_BY_ID[o.id] = o; });
-function taskBOrder(){
-  const ok = Array.isArray(R.orderTaskB) && R.orderTaskB.length === 12 && R.orderTaskB.every(id=>TASKB_BY_ID[id]);
-  return ok ? R.orderTaskB : TASKB_OFFERS.map(o=>o.id);
-}
-window.taskBPick = function(id, idx){
-  const card = document.querySelector(`[data-qid="taskB_${id}"]`);
-  card.querySelectorAll('.opts label').forEach((l,k)=>l.classList.toggle('checked', k===idx));
-  card.dataset.answered = idx;
-  const f = document.getElementById('taskBFlag_'+id); if(f) f.style.display='none';
+// Task B: Loss Aversion. 12 lotteries in two sets of six: base stakes (B1-B6) and four times the stakes (F1-F6).
+// Each set is shown as a table on its own page. Which set comes first is random (R.taskBStakeOrder, 50/50).
+// Within a set, rows are in order of increasing loss. Amounts are in Rs., not points.
+const TASKB_SETS = {
+  B: [{id:'B1',win:12,lose:3},{id:'B2',win:12,lose:6},{id:'B3',win:12,lose:9},{id:'B4',win:12,lose:12},{id:'B5',win:12,lose:15},{id:'B6',win:12,lose:18}],
+  F: [{id:'F1',win:48,lose:12},{id:'F2',win:48,lose:24},{id:'F3',win:48,lose:36},{id:'F4',win:48,lose:48},{id:'F5',win:48,lose:60},{id:'F6',win:48,lose:72}]
 };
-window.taskBNext = function(id, nextPage){
-  const card = document.querySelector(`[data-qid="taskB_${id}"]`);
-  if(card.dataset.answered === undefined || card.dataset.answered === ''){
-    document.getElementById('taskBFlag_'+id).style.display='block'; return;
-  }
+const TASKB_OFFERS = TASKB_SETS.B.concat(TASKB_SETS.F);
+const TASKB_BY_ID = {}; TASKB_OFFERS.forEach(o=>{ TASKB_BY_ID[o.id] = o; });
+function taskBSetOrder(){ return R.taskBStakeOrder === 'F-B' ? ['F','B'] : ['B','F']; }
+function taskBDisplayOrder(){ return taskBSetOrder().flatMap(s=>TASKB_SETS[s].map(o=>o.id)); }
+// Same rule as Task A: choosing Reject in a row also selects Reject in every row below it (larger losses);
+// Accept cannot be chosen below a row with Reject.
+window.taskBChoice = function(set, rowIndex, idx){
+  monotoneTableChoice('taskB_'+set, 6, rowIndex, idx, 'taskBOrderFlag_'+set, 'Accept', 'Reject');
+  const f = document.getElementById('taskBFlag_'+set); if(f) f.style.display='none';
+};
+function taskBSetComplete(set){
+  return [0,1,2,3,4,5].every(i=>{ const v = document.querySelector(`[data-qid="taskB_${set}${i}"]`).dataset.answered; return v!==undefined && v!==''; });
+}
+window.taskBNext = function(set, nextPage){
+  if(!taskBSetComplete(set)){ document.getElementById('taskBFlag_'+set).style.display='block'; return; }
   if(nextPage === null) finishTaskB(); else showStagePage('taskB', nextPage);
 };
+function taskBTable(set, pageNo){
+  const last = pageNo === 2;
+  return `
+  <div class="qpage" data-stage="taskB" data-page="${pageNo}">
+    <h2 class="part-title">Task B</h2>
+    <p class="qcounter">Page ${pageNo} of 2</p>
+    <div class="instructions">In each row, you have a 50% chance of winning the amount shown and a 50% chance of losing the amount shown. Choose Accept or Reject in every row.</div>
+    <table class="choicetable">
+      <thead><tr><th style="width:56px;">Row</th><th>Lottery</th><th style="width:100px;">Accept</th><th style="width:100px;">Reject</th></tr></thead>
+      <tbody>
+        ${TASKB_SETS[set].map((o,i)=>`
+        <tr data-qid="taskB_${set}${i}">
+          <td class="rownum">${i+1}</td>
+          <td>50% chance you win <b>Rs. ${o.win}</b>, 50% chance you lose <b>Rs. ${o.lose}</b></td>
+          <td class="opts"><label><input type="radio" name="taskB_${set}${i}" value="Accept" onchange="taskBChoice('${set}',${i},0)"></label></td>
+          <td class="opts"><label><input type="radio" name="taskB_${set}${i}" value="Reject" onchange="taskBChoice('${set}',${i},1)"></label></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    <div class="flag" id="taskBOrderFlag_${set}" style="display:none;"></div>
+    <div class="flag" id="taskBFlag_${set}" style="display:none;">Please answer every row before continuing.</div>
+    <div class="pagernav"><span></span><button type="button" onclick="taskBNext('${set}', ${last ? 'null' : 2})">${last ? 'Continue' : 'Next page &rarr;'}</button></div>
+  </div>`;
+}
 addSection(sidx, `
   <h1 class="sec-title">Block 1 &middot; Decision Tasks</h1>
   <div class="qpage active" data-stage="taskB" data-page="0">
     <h2 class="part-title">Task B</h2>
     <div class="instructions">
-      Below are 12 lotteries. In each one, you have a 50% chance of winning and a 50% chance of losing an amount that differs from row to row. For each lottery, choose either Accept or Reject.
+      Below are 12 lotteries, shown on two pages with six on each page. In each one, you have a 50% chance of winning and a 50% chance of losing an amount that differs from row to row. For each lottery, choose either Accept or Reject.
       <br><br>After you make all 12 choices, the computer will randomly pick one lottery for payment.
       <ul style="margin:6px 0 6px 18px;padding:0;">
         <li>If you accepted that lottery, the computer will play it. If you win, the amount shown is added to your earnings. If you lose, the amount shown is subtracted from your earnings.</li>
@@ -1379,30 +1438,25 @@ addSection(sidx, `
     </div>
     <div class="pagernav"><span></span><button type="button" onclick="showStagePage('taskB',1)">Start &rarr;</button></div>
   </div>
-  ${taskBOrder().map((id,i)=>{ const o = TASKB_BY_ID[id]; const last = i===11; return `
-  <div class="qpage" data-stage="taskB" data-page="${i+1}">
-    <h2 class="part-title">Task B</h2>
-    <p class="qcounter">Lottery ${i+1} of 12</p>
-    <div class="card" data-qid="taskB_${id}">
-      <div class="qtext">50% chance you win <b>Rs. ${o.win}</b>, 50% chance you lose <b>Rs. ${o.lose}</b></div>
-      <div class="opts">
-        <label><input type="radio" name="taskB_${id}" value="Accept" onchange="taskBPick('${id}',0)"><span>Accept</span></label>
-        <label><input type="radio" name="taskB_${id}" value="Reject" onchange="taskBPick('${id}',1)"><span>Reject</span></label>
-      </div>
-    </div>
-    <div class="flag" id="taskBFlag_${id}" style="display:none;">Please choose Accept or Reject before continuing.</div>
-    <div class="pagernav"><span></span><button type="button" onclick="taskBNext('${id}', ${last ? 'null' : (i+2)})">${last ? 'Continue' : 'Next &rarr;'}</button></div>
-  </div>`; }).join('')}
+  ${taskBSetOrder().map((set,k)=>taskBTable(set, k+1)).join('')}
 `);
 const SEC_TASKB = sidx; sidx++;
 window.finishTaskB = function(){
-  const order = taskBOrder(); const resp = {};
-  for(const id of order){
-    const val = document.querySelector(`[data-qid="taskB_${id}"]`).dataset.answered;
-    if(val===undefined || val===''){ showStagePage('taskB', order.indexOf(id)+1); document.getElementById('taskBFlag_'+id).style.display='block'; return; }
-    resp[id] = val==='0' ? 'Accept' : 'Reject';
-  }
+  const sets = taskBSetOrder();
+  for(let k=0;k<2;k++){ if(!taskBSetComplete(sets[k])){ showStagePage('taskB', k+1); document.getElementById('taskBFlag_'+sets[k]).style.display='block'; return; } }
+  const resp = {}; const firstReject = {};
+  ['B','F'].forEach(set=>{
+    firstReject[set] = null;
+    TASKB_SETS[set].forEach((o,i)=>{
+      const v = document.querySelector(`[data-qid="taskB_${set}${i}"]`).dataset.answered;
+      resp[o.id] = v==='0' ? 'Accept' : 'Reject';
+      if(resp[o.id]==='Reject' && firstReject[set]===null) firstReject[set] = o.id;
+    });
+  });
+  const acceptedCount = set => TASKB_SETS[set].filter(o=>resp[o.id]==='Accept').length;
+  const highestAcceptedLoss = set => { const acc = TASKB_SETS[set].filter(o=>resp[o.id]==='Accept'); return acc.length ? acc[acc.length-1].lose : null; };
   // Step 1: the computer picks one of the 12 lotteries at random for payment.
+  const display = taskBDisplayOrder();
   const chosenId = TASKB_OFFERS[Math.floor(Math.random()*12)].id;
   const offer = TASKB_BY_ID[chosenId];
   const chosenDecision = resp[chosenId];
@@ -1418,9 +1472,15 @@ window.finishTaskB = function(){
   }
   answers.taskB = {
     responses: resp,
-    displayOrder: order.join(','),
+    stakeOrder: R.taskBStakeOrder,
+    displayOrder: display.join(','),
+    acceptedBase: acceptedCount('B'),
+    acceptedFourTimes: acceptedCount('F'),
+    highestAcceptedLossBase: highestAcceptedLoss('B'),
+    highestAcceptedLossFourTimes: highestAcceptedLoss('F'),
     randomlySelectedLottery: chosenId,
-    selectedLotteryPosition: order.indexOf(chosenId)+1,
+    selectedLotteryPage: display.indexOf(chosenId) < 6 ? 1 : 2,
+    selectedLotteryRow: (display.indexOf(chosenId) % 6) + 1,
     chosenDecision: chosenDecision,
     winAmountForLottery: offer.win,
     lossAmountForLottery: offer.lose,
@@ -2139,13 +2199,13 @@ function computeEarnings(){
   if(answers.taskB && answers.taskB.payoutAmount !== undefined && answers.taskB.payoutAmount !== null){
     const tb = answers.taskB;
     taskBPay = tb.payoutAmount;
-    const pos = tb.selectedLotteryPosition;
+    const where = `Lottery in row ${tb.selectedLotteryRow} on page ${tb.selectedLotteryPage}`;
     const desc = `a 50% chance to win Rs. ${tb.winAmountForLottery} and a 50% chance to lose Rs. ${tb.lossAmountForLottery}`;
     let calcText;
     if(tb.chosenDecision === 'Accept'){
-      calcText = `Lottery ${pos} of 12 was randomly selected to count for payment. You had chosen to Accept that lottery, i.e. ${desc}. The system then randomly played out this lottery (random draw: ${tb.randomDraw} out of 100, needed to be below 50 to win) and the outcome was ${tb.payoutOutcome === 'win' ? ('a win of Rs. ' + tb.payoutAmount) : ('a loss of Rs. ' + Math.abs(tb.payoutAmount))}.`;
+      calcText = `${where} was randomly selected to count for payment. You had chosen to Accept that lottery, i.e. ${desc}. The system then randomly played out this lottery (random draw: ${tb.randomDraw} out of 100, needed to be below 50 to win) and the outcome was ${tb.payoutOutcome === 'win' ? ('a win of Rs. ' + tb.payoutAmount) : ('a loss of Rs. ' + Math.abs(tb.payoutAmount))}.`;
     } else {
-      calcText = `Lottery ${pos} of 12 was randomly selected to count for payment. You had chosen to Reject that lottery (${desc}), so no lottery was played and you neither gained nor lost any amount.`;
+      calcText = `${where} was randomly selected to count for payment. You had chosen to Reject that lottery (${desc}), so no lottery was played and you neither gained nor lost any amount.`;
     }
     breakdown.push({
       section: 'Block 1 · Task B',
