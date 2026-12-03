@@ -1092,7 +1092,7 @@ sidx++;
 const RULE_INTRO = { 1:{pts:1, rs:20}, 2:{pts:4, rs:5}, 3:{pts:10, rs:2} };
 function renderRuleIntro(){
   const r = RULE_INTRO[R.condition]; const el = document.getElementById('ruleIntro');
-  if(r && el) el.innerHTML = `<b>Your scoring rule for the ability tests:</b> you will earn <b>+${r.pts} ${r.pts===1?'point':'points'}</b> for each correct answer. Each point is worth <b>Rs. ${r.rs}</b>.`;
+  if(r && el) el.innerHTML = `<b>Your scoring rule for the multiple-choice tests:</b> you will earn <b>+${r.pts} ${r.pts===1?'point':'points'}</b> for each correct answer. Each point is worth <b>Rs. ${r.rs}</b>.`;
 }
 renderRuleIntro();
 
